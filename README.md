@@ -19,9 +19,7 @@ Department triage nurse, assessing patients and assigning correct
 **ESI (Emergency Severity Index)** levels using the standard 5-tier protocol.
 
 This is the first healthcare triage environment in the OpenEnv ecosystem.
-Healthcare is absent from existing benchmarks yet represents a domain where
-agent performance has direct life-safety implications — making it an ideal
-testbed for rigorous evaluation.
+Healthcare is absent from existing benchmarks yet represents a domain where agent performance has direct life-safety implications — making it an ideal testbed for rigorous evaluation.
 
 ---
 
@@ -298,7 +296,7 @@ medical-triage-env/
 
 ## Clinical References
 
-- AHRQ Emergency Severity Index (ESI) Implementation Handbook, Version 5
+- AHRQ Emergency Severity Index (ESI) Implementation Handbook
 - Pediatric Assessment Triangle (PAT) clinical guidelines
 - Sepsis-3 criteria (for elderly confusion cases)
 - American Heart Association ACLS guidelines (for cardiac cases)
