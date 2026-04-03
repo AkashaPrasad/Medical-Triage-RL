@@ -1,0 +1,102 @@
+name: medical-triage-nurse
+version: "1.0.0"
+description: >
+  An OpenEnv environment that simulates an Emergency Department triage nurse
+  using the Emergency Severity Index (ESI) protocol. The agent assesses
+  patient presentations, asks targeted clarifying questions, requests vital
+  signs when appropriate, and assigns a correct ESI level (1–5). Three
+  difficulty tiers progress from unambiguous presentations to complex
+  pediatric cases requiring age-adjusted clinical reasoning.
+
+tags:
+  - openenv
+  - healthcare
+  - triage
+  - clinical-reasoning
+  - real-world
+
+tasks:
+  - name: easy_triage
+    description: >
+      Clear-cut patient presentations where the correct ESI level is
+      immediately obvious from the chief complaint. No clarifying questions
+      are required. Tests whether the agent recognises critical vs
+      non-urgent presentations.
+    difficulty: easy
+    cases: 5
+
+  - name: differential_triage
+    description: >
+      Ambiguous presentations where the agent must ask 1–3 targeted
+      clarifying questions before assigning the correct ESI level. Tests
+      differential-diagnosis reasoning, e.g. distinguishing suspected STEMI
+      (ESI 2) from musculoskeletal chest pain (ESI 3).
+    difficulty: medium
+    cases: 5
+
+  - name: pediatric_triage
+    description: >
+      Pediatric cases requiring age-adjusted ESI criteria and specialised
+      clinical knowledge (Pediatric Assessment Triangle, infant fever
+      protocol, epiglottitis recognition, intussusception, DKA in
+      adolescents). Frontier models frequently fail the infant-fever case
+      by assigning ESI 3 instead of the protocol-mandated ESI 2.
+    difficulty: hard
+    cases: 5
+
+observation_space:
+  type: object
+  fields:
+    patient_presentation: "Chief complaint and visible presentation (string)"
+    age_years: "Patient age in years (float, may be fractional for infants)"
+    gender: "Patient gender (string)"
+    available_questions: "List of clarifying questions the agent can ask"
+    answered_questions: "Map of question_id → answer for questions already asked"
+    vital_signs: "Vital signs object (null until request_vitals is called)"
+    vitals_requested: "Whether vital signs have been requested (bool)"
+    step_number: "Current step (int, 1-indexed)"
+    max_steps: "Maximum steps per episode (int, default 10)"
+    message: "Feedback message from the last action taken"
+    done: "Whether the episode has ended (bool)"
+
+action_space:
+  type: union
+  variants:
+    ask_question:
+      description: "Ask a clarifying question from the available list"
+      fields:
+        action_type: "ask_question"
+        question_id: "ID of the question to ask (string)"
+    assign_triage:
+      description: "Submit a final ESI level assignment to end the episode"
+      fields:
+        action_type: "assign_triage"
+        esi_level: "ESI level integer (1–5)"
+        reasoning: "Clinical reasoning string (optional)"
+    request_vitals:
+      description: "Request measurement of the patient's vital signs"
+      fields:
+        action_type: "request_vitals"
+    escalate:
+      description: "Immediately escalate to a physician (treated as ESI 1)"
+      fields:
+        action_type: "escalate"
+        reasoning: "Reason for escalation (optional)"
+
+reward:
+  range: [-0.1, 1.0]
+  description: >
+    Per-step rewards guide the trajectory. Asking a key diagnostic question
+    yields +0.06; useful questions +0.02; repeated questions -0.05.
+    Requesting vitals when clinically critical yields +0.04.
+    The terminal assign_triage action yields the bulk of the reward based
+    on ESI correctness: exact match 0.55, ±1 level 0.20, ±2 levels 0.05,
+    ±3+ levels 0.00. A 0.70× safety multiplier is applied when an ESI 1/2
+    patient is under-triaged to ESI 3+. The final episode score [0, 1]
+    adds a question-quality bonus (up to 0.25) and an efficiency bonus
+    (up to 0.20).
+
+server:
+  port: 7860
+  framework: fastapi
+  entrypoint: "uvicorn server.app:app --host 0.0.0.0 --port 7860"

@@ -1,0 +1,11 @@
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.git
+.gitignore
+*.md
+inference.py
+client.py
+pyproject.toml
+openenv.yaml
