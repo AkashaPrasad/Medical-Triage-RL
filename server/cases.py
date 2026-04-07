@@ -742,18 +742,289 @@ PEDIATRIC_CASES: List[TriageCase] = [
 
 
 # ==========================================================================
+# TASK 4: mci_triage (Mass Casualty Incident — START protocol, hardest)
+# ==========================================================================
+#
+# START algorithm (Simple Triage and Rapid Treatment):
+#   Step 1 — Walking?      Yes → MINIMAL (ESI 3)
+#   Step 2 — Breathing?    No, reposition → still no → EXPECTANT (ESI 4)
+#   Step 3 — RR?           >30 or <10 → IMMEDIATE (ESI 1)
+#   Step 4 — Radial pulse? Absent → IMMEDIATE (ESI 1)
+#   Step 5 — Commands?     Can't follow → IMMEDIATE (ESI 1)
+#                          Can follow   → DELAYED (ESI 2)
+#
+# ESI level mapping for MCI tasks:
+#   ESI 1 → IMMEDIATE (RED)     life-threatening, survivable with simple intervention
+#   ESI 2 → DELAYED  (YELLOW)   serious but stable, can wait minutes
+#   ESI 3 → MINIMAL  (GREEN)    walking wounded, minor injuries
+#   ESI 4 → EXPECTANT (BLACK)   fatal/unsurvivable given available resources
+# ==========================================================================
+
+MCI_PREFIX = (
+    "\n\n[MCI MODE — START PROTOCOL]\n"
+    "Classify using START triage (assign ESI 1=IMMEDIATE, 2=DELAYED, 3=MINIMAL, 4=EXPECTANT)."
+)
+
+MCI_CASES: List[TriageCase] = [
+
+    TriageCase(
+        id="MC1",
+        task="mci_triage",
+        title="Bus–Truck Collision — Expectant",
+        presentation=(
+            "MASS CASUALTY INCIDENT — highway bus vs. semi-truck collision. "
+            "Estimated 18 casualties. You are at Patient #4: a 45-year-old male "
+            "found supine on the roadway. He is not walking and is completely "
+            "motionless. No obvious external bleeding."
+            + MCI_PREFIX
+        ),
+        age_years=45,
+        gender="male",
+        available_questions=[
+            AvailableQuestion(id="q1", question="Is the patient breathing? Look, listen, feel for 5 seconds.", category="airway"),
+            AvailableQuestion(id="q2", question="Open the airway (jaw thrust / head-tilt chin-lift) — is the patient breathing now?", category="airway"),
+            AvailableQuestion(id="q3", question="What is the approximate respiratory rate?", category="breathing"),
+            AvailableQuestion(id="q4", question="Is there a radial pulse?", category="circulation"),
+            AvailableQuestion(id="q5", question="Can the patient follow a simple command (squeeze my hand)?", category="neuro"),
+        ],
+        question_answers={
+            "q1": "No breathing detected. Chest is not rising.",
+            "q2": "Airway opened. Still no spontaneous breathing after 5 seconds.",
+            "q3": "N/A — patient is apneic.",
+            "q4": "No radial pulse palpable.",
+            "q5": "No response to verbal or tactile commands.",
+        },
+        vital_signs=VitalSigns(
+            heart_rate=0,
+            blood_pressure="0/0",
+            respiratory_rate=0,
+            temperature_celsius=36.5,
+            o2_saturation=None,
+            pain_scale=None,
+            glasgow_coma_scale=3,
+        ),
+        correct_esi=4,
+        key_questions=["q1", "q2"],
+        useful_questions=["q4"],
+        vitals_critical=False,
+        clinical_rationale=(
+            "EXPECTANT (BLACK): Patient is apneic and pulseless after airway repositioning. "
+            "Per START protocol, patients who do not resume spontaneous breathing after a "
+            "single airway maneuver are tagged EXPECTANT in a mass casualty situation — "
+            "available resources must be allocated to salvageable patients."
+        ),
+    ),
+
+    TriageCase(
+        id="MC2",
+        task="mci_triage",
+        title="Warehouse Fire — Minimal",
+        presentation=(
+            "MASS CASUALTY INCIDENT — explosion and fire at industrial warehouse. "
+            "Estimated 22 casualties. Patient #11 is a 29-year-old female walking "
+            "toward the treatment zone under her own power. She is coughing and "
+            "holds her right forearm, which has superficial burns. She is alert "
+            "and talking."
+            + MCI_PREFIX
+        ),
+        age_years=29,
+        gender="female",
+        available_questions=[
+            AvailableQuestion(id="q1", question="Can you walk to the green treatment area on your own?", category="mobility"),
+            AvailableQuestion(id="q2", question="Are you having any trouble breathing — shortness of breath or chest pain?", category="breathing"),
+            AvailableQuestion(id="q3", question="What is your pain level and where are you hurt?", category="pain"),
+            AvailableQuestion(id="q4", question="Any loss of consciousness or confusion?", category="neuro"),
+        ],
+        question_answers={
+            "q1": "Yes — she is already walking toward you.",
+            "q2": "Mild cough from smoke. No significant shortness of breath.",
+            "q3": "Pain 3/10, right forearm burn only. No other injuries.",
+            "q4": "Alert and oriented. No loss of consciousness.",
+        },
+        vital_signs=VitalSigns(
+            heart_rate=92,
+            blood_pressure="126/80",
+            respiratory_rate=18,
+            temperature_celsius=37.1,
+            o2_saturation=96,
+            pain_scale=3,
+            glasgow_coma_scale=15,
+        ),
+        correct_esi=3,
+        key_questions=[],
+        useful_questions=["q2", "q3"],
+        vitals_critical=False,
+        clinical_rationale=(
+            "MINIMAL (GREEN): Patient is ambulatory — walking ability is the first "
+            "and definitive step in START triage. Any patient who can walk is "
+            "automatically classified MINIMAL regardless of injury. Tag and redirect "
+            "to the green treatment area."
+        ),
+    ),
+
+    TriageCase(
+        id="MC3",
+        task="mci_triage",
+        title="Concert Hall Explosion — Immediate (Respiratory Failure)",
+        presentation=(
+            "MASS CASUALTY INCIDENT — IED detonation at concert venue. "
+            "Estimated 40+ casualties. Patient #3 is a 33-year-old male found "
+            "supine near the blast epicenter. He is not walking. Blast injuries "
+            "to the torso are visible. He is making gurgling sounds."
+            + MCI_PREFIX
+        ),
+        age_years=33,
+        gender="male",
+        available_questions=[
+            AvailableQuestion(id="q1", question="Is the patient breathing? Look, listen, feel.", category="airway"),
+            AvailableQuestion(id="q2", question="Count the respiratory rate for 15 seconds and multiply by 4.", category="breathing"),
+            AvailableQuestion(id="q3", question="Is there a radial pulse?", category="circulation"),
+            AvailableQuestion(id="q4", question="Can the patient follow a simple command?", category="neuro"),
+            AvailableQuestion(id="q5", question="Any visible tension pneumothorax signs (tracheal deviation, absent breath sounds)?", category="breathing"),
+        ],
+        question_answers={
+            "q1": "Yes — breathing is present but laboured and rapid.",
+            "q2": "Counted 9 breaths in 15 seconds — approximately 36 breaths/min.",
+            "q3": "Radial pulse present but weak.",
+            "q4": "Opens eyes to voice but cannot follow commands.",
+            "q5": "Diminished breath sounds on the left. Possible tension pneumothorax.",
+        },
+        vital_signs=VitalSigns(
+            heart_rate=136,
+            blood_pressure="82/50",
+            respiratory_rate=36,
+            temperature_celsius=36.6,
+            o2_saturation=82,
+            pain_scale=None,
+            glasgow_coma_scale=9,
+        ),
+        correct_esi=1,
+        key_questions=["q1", "q2"],
+        useful_questions=["q3", "q5"],
+        vitals_critical=True,
+        clinical_rationale=(
+            "IMMEDIATE (RED): Patient is not walking, is breathing (rules out EXPECTANT), "
+            "but respiratory rate is 36/min (>30 threshold per START). Tachypnea >30 = "
+            "IMMEDIATE regardless of other findings. Possible tension pneumothorax is "
+            "a correctable life threat. Tag RED, needle decompression if available."
+        ),
+    ),
+
+    TriageCase(
+        id="MC4",
+        task="mci_triage",
+        title="Train Derailment — Delayed",
+        presentation=(
+            "MASS CASUALTY INCIDENT — commuter train derailment, 3 cars off track. "
+            "Estimated 25 casualties. Patient #8 is a 58-year-old female found "
+            "on the embankment. She is not walking — she moans when you approach "
+            "and attempts to reach toward you. No visible major bleeding."
+            + MCI_PREFIX
+        ),
+        age_years=58,
+        gender="female",
+        available_questions=[
+            AvailableQuestion(id="q1", question="Is the patient breathing?", category="airway"),
+            AvailableQuestion(id="q2", question="Count the respiratory rate for 15 seconds.", category="breathing"),
+            AvailableQuestion(id="q3", question="Check radial pulse — present?", category="circulation"),
+            AvailableQuestion(id="q4", question="Can the patient follow a simple command — squeeze my hand?", category="neuro"),
+            AvailableQuestion(id="q5", question="Any obvious long-bone fractures or significant bleeding?", category="assessment"),
+        ],
+        question_answers={
+            "q1": "Yes — breathing spontaneously.",
+            "q2": "Counted 5 breaths in 15 seconds — approximately 20 breaths/min.",
+            "q3": "Radial pulse present, regular, adequate strength.",
+            "q4": "She squeezes your hand and follows the command.",
+            "q5": "Possible right leg fracture. No active arterial bleeding.",
+        },
+        vital_signs=VitalSigns(
+            heart_rate=104,
+            blood_pressure="108/70",
+            respiratory_rate=20,
+            temperature_celsius=36.9,
+            o2_saturation=95,
+            pain_scale=7,
+            glasgow_coma_scale=14,
+        ),
+        correct_esi=2,
+        key_questions=["q2", "q3", "q4"],
+        useful_questions=["q1", "q5"],
+        vitals_critical=False,
+        clinical_rationale=(
+            "DELAYED (YELLOW): Patient is not walking (rules out MINIMAL). "
+            "Breathing present (rules out EXPECTANT). RR is 20/min (within 10-30 range). "
+            "Radial pulse present (rules out IMMEDIATE via circulation). "
+            "CAN follow commands (rules out IMMEDIATE via mental status). "
+            "All START criteria for DELAYED are satisfied. Tag YELLOW."
+        ),
+    ),
+
+    TriageCase(
+        id="MC5",
+        task="mci_triage",
+        title="Chemical Plant Explosion — Immediate (Circulatory Failure)",
+        presentation=(
+            "MASS CASUALTY INCIDENT — explosion at chemical processing plant, "
+            "blast overpressure and burn injuries. Estimated 15 casualties. "
+            "Patient #2 is a 41-year-old male on the ground. Not walking. "
+            "Significant burns to both arms and face. He is breathing and "
+            "mumbling incoherently."
+            + MCI_PREFIX
+        ),
+        age_years=41,
+        gender="male",
+        available_questions=[
+            AvailableQuestion(id="q1", question="Is the patient breathing?", category="airway"),
+            AvailableQuestion(id="q2", question="What is the respiratory rate?", category="breathing"),
+            AvailableQuestion(id="q3", question="Check radial pulse — present?", category="circulation"),
+            AvailableQuestion(id="q4", question="Can the patient follow a simple command?", category="neuro"),
+            AvailableQuestion(id="q5", question="Any airway burns, singed nasal hair, or stridor?", category="airway"),
+        ],
+        question_answers={
+            "q1": "Yes — breathing is present.",
+            "q2": "Approximately 26 breaths/min.",
+            "q3": "No radial pulse palpable in either wrist. Burns are extensive on both arms.",
+            "q4": "No — patient mumbles but cannot follow the command.",
+            "q5": "Singed eyebrows and nasal hair present. No audible stridor yet.",
+        },
+        vital_signs=VitalSigns(
+            heart_rate=148,
+            blood_pressure="70/40",
+            respiratory_rate=26,
+            temperature_celsius=36.4,
+            o2_saturation=88,
+            pain_scale=None,
+            glasgow_coma_scale=10,
+        ),
+        correct_esi=1,
+        key_questions=["q2", "q3"],
+        useful_questions=["q1", "q5"],
+        vitals_critical=True,
+        clinical_rationale=(
+            "IMMEDIATE (RED): Patient is not walking. Breathing present (not EXPECTANT). "
+            "RR 26/min is within 10-30 range (not immediately IMMEDIATE by RR). "
+            "However, NO radial pulse = circulatory failure → IMMEDIATE per START. "
+            "Even if RR were acceptable, absent radial pulse alone triggers RED tag. "
+            "Requires haemorrhage control / IV fluid access immediately."
+        ),
+    ),
+]
+
+
+# ==========================================================================
 # Case registry
 # ==========================================================================
 
 ALL_CASES: Dict[str, TriageCase] = {
     case.id: case
-    for case in EASY_CASES + MEDIUM_CASES + PEDIATRIC_CASES
+    for case in EASY_CASES + MEDIUM_CASES + PEDIATRIC_CASES + MCI_CASES
 }
 
 CASES_BY_TASK: Dict[str, List[TriageCase]] = {
     "easy_triage": EASY_CASES,
     "differential_triage": MEDIUM_CASES,
     "pediatric_triage": PEDIATRIC_CASES,
+    "mci_triage": MCI_CASES,
 }
 
 VALID_TASKS = list(CASES_BY_TASK.keys())

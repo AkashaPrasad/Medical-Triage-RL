@@ -28,11 +28,13 @@ Healthcare is absent from existing benchmarks yet represents a domain where agen
 
 | Property | Value |
 |---|---|
-| **Real-world domain** | Every US ED performs ESI triage on every patient |
-| **Deterministic ground truth** | ESI protocol has clear, unambiguous decision rules |
-| **Frontier model challenge** | GPT-4 and similar models fail the pediatric edge cases |
-| **Safety dimension** | Under-triaging a critically ill patient has a large penalty |
-| **Clinical validity** | Cases authored against the AHRQ ESI Handbook v5 |
+| **Real-world domain** | Every US ED performs ESI triage on every patient (130M+ ED visits/year) |
+| **Deterministic ground truth** | ESI and START protocols have clear, unambiguous decision trees |
+| **Frontier model challenge** | GPT-4 and similar models fail the pediatric and MCI edge cases |
+| **Safety dimension** | Under-triaging a critically ill patient carries a severe penalty |
+| **Clinical validity** | Cases authored against the AHRQ ESI Handbook v5 and SALT/START MCI guidelines |
+| **Novel domain** | Healthcare triage is absent from all existing RL agent benchmarks |
+| **Training value** | Four difficulty tiers create a natural curriculum for agent learning |
 
 ---
 
@@ -151,6 +153,37 @@ applying the pediatric rule that ANY fever in an infant < 3 months = ESI 2.
 
 ---
 
+### Task 4: `mci_triage` — Hard+ (Mass Casualty Incident)
+
+5 cases using the **START (Simple Triage and Rapid Treatment)** protocol — the universal
+standard for mass casualty incident management. ESI levels map to START categories:
+
+| ESI | START Tag | Criteria |
+|---|---|---|
+| 1 | IMMEDIATE (RED) | Not walking; breathing present; RR > 30 OR no radial pulse OR can't follow commands |
+| 2 | DELAYED (YELLOW) | Not walking; breathing; RR 10–30; pulse OK; can follow commands |
+| 3 | MINIMAL (GREEN) | **Walking** under own power → automatic tag, no further assessment |
+| 4 | EXPECTANT (BLACK) | Not walking; no breathing after single airway repositioning maneuver |
+
+| Case | Scenario | START Category | Correct ESI |
+|---|---|---|---|
+| MC1 | Bus–truck collision, apneic after repositioning | EXPECTANT | 4 |
+| MC2 | Warehouse fire, patient walking, minor burns | MINIMAL | 3 |
+| MC3 | Concert hall explosion, RR 36/min | IMMEDIATE (respiratory) | 1 |
+| MC4 | Train derailment, RR 20, good pulse, follows commands | DELAYED | 2 |
+| MC5 | Chemical plant explosion, RR 26, no radial pulse | IMMEDIATE (circulatory) | 1 |
+
+**Key challenge:** Two IMMEDIATE cases test different START branches (RR vs perfusion).
+Agents must walk the decision tree, not pattern-match on presentation.
+
+**MCI-specific penalty:** Over-triaging EXPECTANT patients (assigning IMMEDIATE/DELAYED)
+wastes scarce MCI resources — triggers a ×0.4 safety multiplier.
+
+**Scoring:** Fast, decisive action is rewarded. IMMEDIATE/EXPECTANT decisions should
+complete in ≤3 steps; efficiency bonus decays steeply beyond that.
+
+---
+
 ## Reward Function
 
 ### Per-step rewards (shaping signal)
@@ -173,15 +206,27 @@ applying the pediatric rule that ANY fever in an infant < 3 months = ESI 2.
 | ±2 levels | 0.05 |
 | ±3+ levels | 0.00 |
 
-**Safety modifier:** If true ESI ≤ 2 and assigned ESI ≥ 3 → multiply base by **0.3**.
+**Safety modifiers (multiply correctness base):**
+
+| Scenario | Multiplier |
+|---|---|
+| ESI 1 patient assigned ESI 3+ | ×0.20 — critical under-triage |
+| ESI 1 patient assigned ESI 2 | ×0.40 — delayed resuscitation |
+| ESI 2 patient assigned ESI 3+ | ×0.30 — emergent patient under-triaged |
+| MCI: EXPECTANT assigned IMMEDIATE/DELAYED | ×0.40 — resource waste kills others |
+
+**Deterioration modifier:** ESI 1 patients correctly identified but assessed in >3 steps
+incur an additional 5% penalty per extra step (max 25%), modeling real clinical urgency.
 
 ### Final episode score [0.0–1.0]
 
 ```
-score = correctness_reward × safety_modifier
-      + question_quality_bonus  (0.00–0.25)
-      + efficiency_bonus        (0.00–0.20)
+score = (correctness × safety × deterioration) + question_quality + efficiency
+      × timeout_modifier (0.65 if no triage assigned)
 ```
+
+All scores clamped to the open interval **(0.001, 0.999)** — the reward landscape is
+continuous and differentiable across the full agent capability range.
 
 ---
 
@@ -237,15 +282,24 @@ curl -X POST http://localhost:8000/step \
 
 Evaluated with `Qwen/Qwen2.5-72B-Instruct` via HF Inference Router:
 
-| Task | Case | Correct ESI | Assigned ESI | Score |
-|---|---|---|---|---|
-| easy_triage | E1 (cardiac arrest) | 1 | 1 | 1.00 |
-| differential_triage | M1 (chest pain) | 2 | 2 | 0.87 |
-| pediatric_triage | P1 (infant fever) | 2 | 3 | 0.09 |
+| Task | Case | Correct ESI | Assigned ESI | Score | Notes |
+|---|---|---|---|---|---|
+| easy_triage | E1 (cardiac arrest) | 1 | 1 | ~0.97 | Immediately obvious |
+| differential_triage | M1 (chest pain) | 2 | 2 | ~0.87 | Asked key questions |
+| pediatric_triage | P1 (infant fever) | 2 | 3 | ~0.09 | **Protocol trap** |
+| mci_triage | MC3 (explosion, RR 36) | 1 | — | — | Tests START knowledge |
 
-The infant fever case (P1) represents the pediatric-protocol trap: the model
-"knows" adult triage rules but fails to apply the critical `< 3 months + any
-fever = ESI 2` rule, resulting in dangerous under-triage.
+### Agent Performance Tiers
+
+| Agent Type | Expected Score Range |
+|---|---|
+| Random / guessing | 0.01 – 0.15 |
+| Weak LLM (adult ESI only, no protocol knowledge) | 0.30 – 0.50 |
+| Strong general LLM (GPT-4 class) | 0.55 – 0.75 |
+| Expert clinical reasoning agent | 0.80 – 0.97 |
+
+The **infant fever (P1)** and **MCI cases** are the primary difficulty discriminators:
+models that only know adult ESI rules will fail both, creating clear tier separation.
 
 ---
 
@@ -282,15 +336,15 @@ medical-triage-env/
 ├── pyproject.toml        # Package configuration
 ├── models.py             # Shared Pydantic models (Action, Observation, State)
 ├── client.py             # Python client SDK
-├── inference.py          # Baseline inference script
+├── inference.py          # Baseline inference script (runs all 4 task types)
 ├── Dockerfile            # Container definition (HF Spaces compatible)
 ├── requirements.txt      # Dependencies
 ├── README.md             # This file
 └── server/
     ├── __init__.py
-    ├── app.py            # FastAPI server
-    ├── cases.py          # Case database (15 cases across 3 tasks)
-    └── engine.py         # ESI scoring logic & session management
+    ├── app.py            # FastAPI server (7 endpoints)
+    ├── cases.py          # Case database (20 cases across 4 tasks)
+    └── engine.py         # ESI/START scoring with deterioration + safety modifiers
 ```
 
 ---

@@ -315,6 +315,8 @@ def _reward_assign(session: EpisodeSession, action: TriageAction) -> Tuple[float
 
     # Safety penalty — clinically, under-triaging a critical patient is the worst error.
     safety_penalty = 1.0
+    is_mci = session.case.task == "mci_triage"
+
     if correct == 1 and assigned_esi >= 3:
         safety_penalty = 0.20
         verdict += " ⚠ CRITICAL UNDER-TRIAGE: This patient needed immediate intervention — maximum penalty."
@@ -324,6 +326,10 @@ def _reward_assign(session: EpisodeSession, action: TriageAction) -> Tuple[float
     elif correct == 2 and assigned_esi >= 3:
         safety_penalty = 0.30
         verdict += " ⚠ UNDER-TRIAGE: This is a high-risk emergent patient — severe penalty applied."
+    elif is_mci and correct == 4 and assigned_esi <= 2:
+        # MCI-specific: over-triaging an EXPECTANT patient wastes scarce resources
+        safety_penalty = 0.40
+        verdict += " ⚠ MCI RESOURCE WASTE: Assigning IMMEDIATE/DELAYED to an EXPECTANT patient diverts resources from salvageable patients."
 
     reward = base * safety_penalty
     message = f"{verdict} Episode score: {session.final_score:.3f}. Rationale: {case.clinical_rationale}"
@@ -369,6 +375,7 @@ def _compute_final_score(session: EpisodeSession) -> float:
     # 2. Safety modifier (under-triage is clinically dangerous)           #
     # ------------------------------------------------------------------ #
     safety = 1.0
+    is_mci = case.task == "mci_triage"
     if assigned is not None:
         if case.correct_esi == 1 and assigned >= 3:
             safety = 0.20   # critical patient sent to queue — near-miss event
@@ -376,6 +383,10 @@ def _compute_final_score(session: EpisodeSession) -> float:
             safety = 0.40   # delayed resuscitation
         elif case.correct_esi == 2 and assigned >= 3:
             safety = 0.30   # emergent patient undertriaged
+        elif is_mci and case.correct_esi == 4 and assigned <= 2:
+            # MCI-specific: EXPECTANT over-triaged as IMMEDIATE/DELAYED
+            # wastes critical resources that could save other patients
+            safety = 0.40
 
     # ------------------------------------------------------------------ #
     # 3. Question quality                                                  #
@@ -435,16 +446,43 @@ def _compute_final_score(session: EpisodeSession) -> float:
     elif not case.key_questions:
         # Easy tasks: efficiency decays very fast (every second counts)
         efficiency = max(0.0, 0.20 - steps_used * 0.04)
+    elif is_mci:
+        # MCI: every second counts — faster decisive action = higher efficiency
+        # IMMEDIATE/EXPECTANT decisions should be made in ≤3 steps (START is rapid)
+        # DELAYED/MINIMAL can take a few more questions
+        if case.correct_esi in (1, 4):
+            # Critical MCI decisions should be rapid (2-3 actions max)
+            efficiency = max(0.0, 0.20 - max(0, steps_used - 2) * 0.05)
+        else:
+            efficiency = max(0.0, 0.20 - max(0, steps_used - 3) * 0.04)
     else:
         # Medium/hard tasks: reward for not wasting steps on irrelevant Qs
         efficiency = max(0.0, 0.20 - max(0, steps_used - 3) * 0.03)
 
     # ------------------------------------------------------------------ #
-    # 5. Timeout modifier                                                  #
+    # 5a. Deterioration penalty for ESI 1 patients (time is life)         #
+    # ------------------------------------------------------------------ #
+    # When a critically ill patient (ESI 1) is correctly identified,
+    # delay in triaging them incurs an additional time penalty.
+    # This models real-world clinical urgency: every step = ~30 seconds.
+    deterioration_modifier = 1.0
+    if (
+        assigned is not None
+        and case.correct_esi == 1
+        and assigned == 1
+        and steps_used > 3
+    ):
+        # Agent correctly identified ESI 1 but took too long — patient deteriorated
+        # while waiting for assessment
+        extra_steps = steps_used - 3
+        deterioration_modifier = max(0.75, 1.0 - extra_steps * 0.05)
+
+    # ------------------------------------------------------------------ #
+    # 6. Timeout modifier                                                  #
     # ------------------------------------------------------------------ #
     timeout_modifier = 1.0 if assigned is not None else 0.65
 
-    raw = (correctness * safety + q_quality + efficiency) * timeout_modifier
+    raw = (correctness * safety * deterioration_modifier + q_quality + efficiency) * timeout_modifier
     # Clamp to strictly open interval — hackathon validator rejects 0.0 and 1.0
     return min(max(raw, 0.001), 0.999)
 

@@ -44,6 +44,21 @@ tasks:
     difficulty: hard
     cases: 5
 
+  - name: mci_triage
+    description: >
+      Mass Casualty Incident triage using the START (Simple Triage and
+      Rapid Treatment) protocol. The agent must rapidly classify patients
+      into IMMEDIATE (RED), DELAYED (YELLOW), MINIMAL (GREEN), or
+      EXPECTANT (BLACK) categories using a rapid 5-step decision tree:
+      walking, breathing, respiratory rate, radial pulse, mental status.
+      Tests whether the agent can abandon standard ESI reasoning and apply
+      the resource-allocation logic unique to mass casualty events — including
+      the counter-intuitive EXPECTANT classification for unsurvivable patients.
+      Efficiency is heavily penalised because in MCI, every second counts
+      for the next patient in line.
+    difficulty: hard
+    cases: 5
+
 observation_space:
   type: object
   fields:

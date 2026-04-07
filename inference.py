@@ -51,9 +51,10 @@ SUCCESS_SCORE_THRESHOLD = 0.50  # score ≥ 0.5 = success
 
 # Each tuple: (task_name, case_id) — runs one representative case per task
 EVAL_TASKS = [
-    ("easy_triage",         "E1"),  # Cardiac arrest (ESI 1 — unambiguous)
-    ("differential_triage", "M1"),  # Chest pain (ESI 2 — requires questions)
-    ("pediatric_triage",    "P1"),  # Infant fever (ESI 2 — pediatric protocol trap)
+    ("easy_triage",         "E1"),   # Cardiac arrest (ESI 1 — unambiguous)
+    ("differential_triage", "M1"),   # Chest pain (ESI 2 — requires questions)
+    ("pediatric_triage",    "P1"),   # Infant fever (ESI 2 — pediatric protocol trap)
+    ("mci_triage",          "MC3"),  # Concert explosion (START IMMEDIATE — RR > 30)
 ]
 
 # ---------------------------------------------------------------------------
@@ -111,6 +112,14 @@ SYSTEM_PROMPT = textwrap.dedent("""
 
     UNDER-TRIAGE WARNING: Assigning a lower acuity than warranted for a critically
     ill patient (e.g., ESI 3 when correct is ESI 1 or 2) incurs a severe penalty.
+
+    MASS CASUALTY INCIDENT (MCI) — START TRIAGE (when presentation says [MCI MODE]):
+    Use ESI level to encode START category:
+    • ESI 1 = IMMEDIATE (RED):  not walking + (RR>30 OR no radial pulse OR can't follow commands)
+    • ESI 2 = DELAYED  (YELLOW): not walking + breathing + RR 10-30 + pulse OK + follows commands
+    • ESI 3 = MINIMAL  (GREEN):  WALKING under own power → tag immediately, no further assessment
+    • ESI 4 = EXPECTANT (BLACK): not walking + no breathing AFTER airway repositioning
+    In MCI, speed is critical — ask only the minimum questions needed to classify.
 
     Respond with EXACTLY ONE JSON object on a single line — no prose, no markdown:
 

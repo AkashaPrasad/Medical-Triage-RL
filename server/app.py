@@ -115,11 +115,17 @@ def root() -> Dict[str, Any]:
 
 @app.get("/tasks")
 def list_tasks() -> Dict[str, Any]:
+    difficulty_map = {
+        "easy_triage": "easy",
+        "differential_triage": "medium",
+        "pediatric_triage": "hard",
+        "mci_triage": "hard",
+    }
     return {
         task: {
             "case_count": len(cases),
             "case_ids": [c.id for c in cases],
-            "difficulty": {"easy_triage": "easy", "differential_triage": "medium", "pediatric_triage": "hard"}[task],
+            "difficulty": difficulty_map.get(task, "medium"),
         }
         for task, cases in case_db.CASES_BY_TASK.items()
     }
