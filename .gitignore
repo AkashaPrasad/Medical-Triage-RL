@@ -1,40 +1,54 @@
-# Virtual environments
+# ── Virtual environments ─────────────────────────────────────────────────────
 .venv/
 venv/
 env/
+ENV/
 
-# Python cache
+# ── Python cache & compiled ──────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *.pyo
+*.pyd
 
-# Build / dist artifacts
+# ── Build / packaging ────────────────────────────────────────────────────────
 *.egg-info/
 dist/
 build/
 *.egg
+MANIFEST
 
-# uv cache (lock file is kept, cache is not)
+# ── uv ───────────────────────────────────────────────────────────────────────
+# uv.lock is intentionally committed (reproducible installs)
 .uv/
 
-# Env files — never commit secrets
+# ── Secrets / env files ──────────────────────────────────────────────────────
 .env
 .env.*
 !.env.example
 
-# IDE
+# ── IDE / editor ─────────────────────────────────────────────────────────────
 .vscode/
 .idea/
 *.swp
 *.swo
+*.orig
 
-# macOS
+# ── macOS ────────────────────────────────────────────────────────────────────
 .DS_Store
+.AppleDouble
+.LSOverride
 
-# Test / coverage
+# ── Test / coverage ──────────────────────────────────────────────────────────
 .pytest_cache/
 .coverage
+coverage.xml
 htmlcov/
 
-# Logs
+# ── Logs & temp ──────────────────────────────────────────────────────────────
 *.log
+tmp/
+temp/
+
+# ── OpenEnv outputs (runtime artefacts, not source) ──────────────────────────
+outputs/*
+!outputs/.gitkeep

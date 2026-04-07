@@ -337,83 +337,115 @@ def _reward_assign(session: EpisodeSession, action: TriageAction) -> Tuple[float
 
 def _compute_final_score(session: EpisodeSession) -> float:
     """
-    Deterministic grader: returns a score in [0.0, 1.0].
+    Deterministic grader: returns a score strictly in (0.001, 0.999).
+
+    Designed for HIGH VARIANCE — weak agents score ~20-40%, strong agents
+    score ~75-95%, creating a clear separation signal for RL training.
 
     Components:
-      1. ESI correctness    (0.55 / 0.20 / 0.05 / 0.00)
-      2. Question quality   (up to 0.25)
-      3. Efficiency bonus   (up to 0.20)
+      1. ESI correctness     (0.55 / 0.20 / 0.05 / 0.00)
+      2. Question quality    (up to 0.25)
+      3. Efficiency bonus    (up to 0.20, decays quickly with extra steps)
+
     Applied modifiers:
-      - Safety penalty ×0.3 if under-triage on ESI 1/2 case
-      - Timeout penalty ×0.7 if no triage assigned
+      - Safety penalty    if under-triage on an ESI 1/2 patient
+      - Overhead penalty  if unnecessary questions asked on easy cases
+        (wastes critical seconds — clinically penalised)
+      - Timeout modifier  ×0.65 if no triage assigned within MAX_STEPS
     """
     case = session.case
     assigned = session.triage_assigned
 
-    # --- Correctness ---
+    # ------------------------------------------------------------------ #
+    # 1. Correctness                                                       #
+    # ------------------------------------------------------------------ #
     if assigned is None:
         correctness = 0.0
     else:
         diff = abs(assigned - case.correct_esi)
         correctness = [0.55, 0.20, 0.05, 0.00][min(diff, 3)]
 
-    # --- Safety modifier ---
-    # Under-triage (assigning lower acuity than warranted) is clinically dangerous.
-    #   ESI 1 case assigned ESI 2   → safety 0.40 (delayed resuscitation)
-    #   ESI 1 case assigned ESI ≥3  → safety 0.20 (extremely dangerous)
-    #   ESI 2 case assigned ESI ≥3  → safety 0.30 (serious under-triage)
+    # ------------------------------------------------------------------ #
+    # 2. Safety modifier (under-triage is clinically dangerous)           #
+    # ------------------------------------------------------------------ #
     safety = 1.0
     if assigned is not None:
         if case.correct_esi == 1 and assigned >= 3:
-            safety = 0.20
+            safety = 0.20   # critical patient sent to queue — near-miss event
         elif case.correct_esi == 1 and assigned == 2:
-            safety = 0.40
+            safety = 0.40   # delayed resuscitation
         elif case.correct_esi == 2 and assigned >= 3:
-            safety = 0.30
+            safety = 0.30   # emergent patient undertriaged
 
-    # --- Question quality ---
+    # ------------------------------------------------------------------ #
+    # 3. Question quality                                                  #
+    # ------------------------------------------------------------------ #
     key_asked = sum(1 for q in case.key_questions if q in session.answered_question_ids)
     useful_asked = sum(1 for q in case.useful_questions if q in session.answered_question_ids)
     repeated = sum(
         1 for qid in session.answered_question_ids
         if session.answered_question_ids.count(qid) > 1
     )
+    unnecessary_count = len(session.answered_question_ids)  # total Qs asked
 
     if not case.key_questions:
-        # Easy tasks — no key questions needed, full quality score if ESI is correct
-        q_quality = 0.25 if (assigned == case.correct_esi) else 0.0
+        # ---- EASY TASKS ------------------------------------------------
+        # Key design choice for variance: asking unnecessary questions
+        # when the diagnosis is obvious wastes critical response time.
+        # Each unnecessary question costs 0.07 from the quality score.
+        # This creates three tiers:
+        #   Immediate correct (0 Qs)  → q_quality ~0.22  → total ~0.940
+        #   Correct + 1 question      → q_quality ~0.15  → total ~0.840
+        #   Correct + 3 questions     → q_quality ~0.01  → total ~0.660
+        #   Wrong ESI                 → q_quality  0.0   → total ~0.001-0.30
+        if assigned == case.correct_esi:
+            q_quality = max(0.0, 0.22 - unnecessary_count * 0.07)
+        else:
+            q_quality = 0.0
     else:
-        # Award proportional credit for key questions
+        # ---- MEDIUM / HARD TASKS ---------------------------------------
+        # Reward asking the RIGHT questions (key > useful > irrelevant).
+        # Agents that ask more key questions score meaningfully higher.
         key_ratio = key_asked / max(len(case.key_questions), 1)
         q_quality = key_ratio * 0.20 + min(useful_asked, 2) * 0.025
+        # Bonus for also requesting vitals when clinically important
+        if case.vitals_critical and session.vitals_requested:
+            q_quality += 0.03
         q_quality = min(q_quality, 0.25)
 
-    # Penalise repeated questions
-    q_quality = max(0.0, q_quality - repeated * 0.03)
+    # Penalise repeated questions (loop-detection)
+    q_quality = max(0.0, q_quality - repeated * 0.04)
 
-    # --- Efficiency bonus ---
-    # Only awarded when the ESI assignment is at least partially correct
-    # and no dangerous under-triage occurred. Rewards fewer wasted steps.
-    steps_used = session.step_number - 1  # steps taken before terminal action
+    # ------------------------------------------------------------------ #
+    # 4. Efficiency bonus (steeper decay creates more variance)           #
+    # ------------------------------------------------------------------ #
+    # steps_used counts every action before the terminal assign/escalate.
+    steps_used = session.step_number - 1
     under_triage = (
         assigned is not None
-        and assigned > case.correct_esi  # agent assigned lower-acuity level
-        and case.correct_esi <= 2        # patient was actually critical
+        and assigned > case.correct_esi
+        and case.correct_esi <= 2
     )
-    if under_triage or (assigned is not None and abs(assigned - case.correct_esi) >= 2):
-        efficiency = 0.0   # no efficiency bonus when the answer is badly wrong
-    elif assigned is not None and abs(assigned - case.correct_esi) == 1:
-        raw_eff = max(0.0, 0.20 - max(0, steps_used - 2) * 0.025)
-        efficiency = raw_eff * 0.5  # half credit for being close
-    else:
-        efficiency = max(0.0, 0.20 - max(0, steps_used - 2) * 0.025)
 
-    # --- Timeout ---
-    timeout_modifier = 1.0 if assigned is not None else 0.7
+    if under_triage or (assigned is not None and abs(assigned - case.correct_esi) >= 2):
+        efficiency = 0.0          # no efficiency reward for clearly wrong answers
+    elif assigned is not None and abs(assigned - case.correct_esi) == 1:
+        # Close but wrong: give half efficiency credit
+        efficiency = max(0.0, 0.18 - steps_used * 0.03) * 0.5
+    elif not case.key_questions:
+        # Easy tasks: efficiency decays very fast (every second counts)
+        efficiency = max(0.0, 0.20 - steps_used * 0.04)
+    else:
+        # Medium/hard tasks: reward for not wasting steps on irrelevant Qs
+        efficiency = max(0.0, 0.20 - max(0, steps_used - 3) * 0.03)
+
+    # ------------------------------------------------------------------ #
+    # 5. Timeout modifier                                                  #
+    # ------------------------------------------------------------------ #
+    timeout_modifier = 1.0 if assigned is not None else 0.65
 
     raw = (correctness * safety + q_quality + efficiency) * timeout_modifier
-    # Clamp to strictly open interval (0, 1) — required by hackathon validator.
-    # Scores of exactly 0.0 or 1.0 are treated as out-of-range failures.
+    # Clamp to strictly open interval — hackathon validator rejects 0.0 and 1.0
     return min(max(raw, 0.001), 0.999)
 
 
