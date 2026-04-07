@@ -1,9 +1,9 @@
 # Medical Triage Nurse — OpenEnv Environment
-# Compatible with Hugging Face Spaces (runs on port 7860).
+# Runs on port 8000.
 #
 # Build:  docker build -t medical-triage-env .
-# Run:    docker run -p 7860:7860 medical-triage-env
-# Test:   curl -X POST http://localhost:7860/reset -H 'Content-Type: application/json' -d '{}'
+# Run:    docker run -p 8000:8000 medical-triage-env
+# Test:   curl -X POST http://localhost:8000/reset -H 'Content-Type: application/json' -d '{}'
 
 FROM python:3.11-slim
 
@@ -20,14 +20,13 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY models.py .
 COPY server/ ./server/
 
-# HF Spaces expects port 7860
-EXPOSE 7860
+EXPOSE 8000
 
 # Switch to non-root user
 USER appuser
 
 # Health check
 HEALTHCHECK --interval=10s --timeout=5s --retries=6 \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:7860/health')"
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
 
-CMD ["uvicorn", "server.app:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["uvicorn", "server.app:app", "--host", "0.0.0.0", "--port", "8000"]

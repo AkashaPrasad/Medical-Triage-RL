@@ -412,7 +412,9 @@ def _compute_final_score(session: EpisodeSession) -> float:
     timeout_modifier = 1.0 if assigned is not None else 0.7
 
     raw = (correctness * safety + q_quality + efficiency) * timeout_modifier
-    return min(max(raw, 0.0), 1.0)
+    # Clamp to strictly open interval (0, 1) — required by hackathon validator.
+    # Scores of exactly 0.0 or 1.0 are treated as out-of-range failures.
+    return min(max(raw, 0.001), 0.999)
 
 
 def _finalise(session: EpisodeSession) -> None:

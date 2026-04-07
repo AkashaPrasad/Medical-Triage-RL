@@ -9,7 +9,7 @@ Environment variables
 API_BASE_URL      LLM endpoint  (default: https://router.huggingface.co/v1)
 MODEL_NAME        Model ID      (default: Qwen/Qwen2.5-72B-Instruct)
 HF_TOKEN          API key       (required when using HF Inference Router)
-ENV_URL           Running env server URL (default: http://localhost:7860)
+ENV_URL           Running env server URL (default: http://localhost:8000)
 LOCAL_IMAGE_NAME  Local Docker image name (overrides ENV_URL if set)
 
 Log format (stdout)
@@ -40,8 +40,7 @@ from models import ActionType, TriageAction
 API_BASE_URL: str = os.getenv("API_BASE_URL", "https://router.huggingface.co/v1")
 MODEL_NAME: str = os.getenv("MODEL_NAME", "Qwen/Qwen2.5-72B-Instruct")
 API_KEY: str = os.getenv("HF_TOKEN") or os.getenv("API_KEY") or "hf_placeholder"
-
-ENV_URL: str = os.getenv("ENV_URL", "http://localhost:7860")
+ENV_URL: str = os.getenv("ENV_URL", "http://localhost:8000")
 LOCAL_IMAGE_NAME: Optional[str] = os.getenv("LOCAL_IMAGE_NAME")
 
 BENCHMARK = "medical-triage"

@@ -97,6 +97,6 @@ reward:
     (up to 0.20).
 
 server:
-  port: 7860
+  port: 8000
   framework: fastapi
-  entrypoint: "uvicorn server.app:app --host 0.0.0.0 --port 7860"
+  entrypoint: "uvicorn server.app:app --host 0.0.0.0 --port 8000"

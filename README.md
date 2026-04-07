@@ -4,6 +4,7 @@ emoji: 🏥
 colorFrom: red
 colorTo: blue
 sdk: docker
+app_port: 8000
 pinned: false
 tags:
   - openenv
@@ -195,14 +196,14 @@ pip install -r requirements.txt
 ### Run the server locally
 
 ```bash
-uvicorn server.app:app --host 0.0.0.0 --port 7860 --reload
+uvicorn server.app:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 ### Docker
 
 ```bash
 docker build -t medical-triage-env .
-docker run -p 7860:7860 medical-triage-env
+docker run -p 8000:8000 medical-triage-env
 ```
 
 ### Run baseline inference
@@ -211,7 +212,7 @@ docker run -p 7860:7860 medical-triage-env
 export API_BASE_URL="https://router.huggingface.co/v1"
 export MODEL_NAME="Qwen/Qwen2.5-72B-Instruct"
 export HF_TOKEN="hf_..."
-export ENV_URL="http://localhost:7860"
+export ENV_URL="http://localhost:8000"
 
 python inference.py
 ```
@@ -220,12 +221,12 @@ python inference.py
 
 ```bash
 # Start a new easy_triage episode
-curl -X POST http://localhost:7860/reset \
+curl -X POST http://localhost:8000/reset \
   -H 'Content-Type: application/json' \
   -d '{"task": "easy_triage"}'
 
 # Submit an action (use session_id from reset response)
-curl -X POST http://localhost:7860/step \
+curl -X POST http://localhost:8000/step \
   -H 'Content-Type: application/json' \
   -d '{"session_id": "<id>", "action": {"action_type": "assign_triage", "esi_level": 1, "reasoning": "Cardiac arrest"}}'
 ```
@@ -268,7 +269,7 @@ fever = ESI 2` rule, resulting in dangerous under-triage.
 | `API_BASE_URL` | `https://router.huggingface.co/v1` | LLM endpoint |
 | `MODEL_NAME` | `Qwen/Qwen2.5-72B-Instruct` | Model identifier |
 | `HF_TOKEN` | — | Hugging Face / API key |
-| `ENV_URL` | `http://localhost:7860` | Environment server URL |
+| `ENV_URL` | `http://localhost:8000` | Environment server URL |
 | `LOCAL_IMAGE_NAME` | — | Docker image for local testing |
 
 ---

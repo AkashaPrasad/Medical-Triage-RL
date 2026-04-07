@@ -41,7 +41,7 @@ from models import (
 
 __all__ = ["MedicalTriageEnv", "TriageAction", "ActionType"]
 
-_DEFAULT_PORT = 7860
+_DEFAULT_PORT = 8000
 _STARTUP_TIMEOUT = 60  # seconds
 
 
